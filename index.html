@@ -1,0 +1,1430 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KMM · Korea Macro Monitor</title>
+<meta name="description" content="국제통상 관점의 한국 거시·자본흐름 모니터링 대시보드. ECOS · FRED 일일 갱신.">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@200;300;400;500;600&family=Fraunces:opsz,wght@9..144,200;9..144,300;9..144,400;9..144,500&display=swap" rel="stylesheet">
+
+<style>
+/* ─── Tokens ─────────────────────────────────────────────────────────── */
+:root{
+  --bg: #050505;
+  --bg-elev: #0C0C0C;
+  --surface: #111;
+  --surface-2: #161616;
+  --border: #1A1A1A;
+  --border-strong: #262626;
+  --border-glow: #333;
+  --text: #F0F0F0;
+  --text-sub: #888;
+  --text-mute: #4A4A4A;
+  --accent: #D4A85A;
+  --accent-hi: #E8C277;
+  --accent-dim: rgba(212,168,90,0.15);
+  --accent-faint: rgba(212,168,90,0.06);
+  --warn: #C44545;
+  --space: 24px;
+  --radius: 2px;
+  --mono: 'IBM Plex Mono', ui-monospace, monospace;
+  --sans: 'Pretendard', system-ui, sans-serif;
+  --serif: 'Fraunces', Georgia, serif;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* ─── Base ───────────────────────────────────────────────────────────── */
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+html,body{
+  background:var(--bg);
+  color:var(--text);
+  font-family:var(--sans);
+  font-size:14px;
+  line-height:1.55;
+  -webkit-font-smoothing:antialiased;
+  overflow-x:hidden;
+  font-feature-settings: "ss01", "cv01";
+}
+body::before{
+  content:'';position:fixed;inset:0;pointer-events:none;z-index:1;opacity:0.025;
+  background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+a{color:inherit;text-decoration:none}
+::selection{background:var(--accent-dim);color:var(--text)}
+
+.wrap{max-width:1340px;margin:0 auto;padding:0 var(--space);position:relative;z-index:2}
+
+/* ─── Scroll progress (thin, subtle) ──────────────────────────────────── */
+.scroll-progress{
+  position:fixed;top:0;left:0;height:1px;width:0;z-index:100;
+  background:linear-gradient(to right, var(--accent-dim), var(--accent));
+  box-shadow:0 0 8px rgba(212,168,90,0.5);
+  transition:width 0.05s linear;opacity:0.8;
+}
+
+/* ─── Side rail nav ───────────────────────────────────────────────────── */
+.rail{
+  position:fixed;right:28px;top:50%;transform:translateY(-50%);z-index:40;
+  opacity:0;transition:opacity 0.6s ease;
+  pointer-events:none;
+}
+.rail.shown{opacity:1;pointer-events:auto}
+.rail ol{list-style:none;display:flex;flex-direction:column;gap:2px;padding:8px 0;
+  border-left:1px solid var(--border-strong)}
+.rail a{
+  display:flex;align-items:center;gap:14px;
+  padding:9px 0 9px 18px;
+  font-family:var(--mono);font-size:10px;letter-spacing:0.18em;
+  color:var(--text-mute);text-transform:uppercase;
+  transition:color 0.4s var(--ease-out), padding 0.4s var(--ease-out);
+  position:relative;
+}
+.rail a::before{
+  content:'';position:absolute;left:-1px;top:50%;width:1px;height:0;
+  background:var(--accent);transform:translateY(-50%);
+  transition:height 0.4s var(--ease-out);
+}
+.rail .rom{font-family:var(--serif);font-style:italic;font-weight:300;
+  font-size:14px;letter-spacing:0;min-width:18px;display:inline-block}
+.rail .rom-lbl{
+  opacity:0;transform:translateX(-6px);
+  transition:opacity 0.4s var(--ease-out), transform 0.4s var(--ease-out);
+  display:inline-block;
+}
+.rail a:hover, .rail a.active{color:var(--accent)}
+.rail a:hover::before, .rail a.active::before{height:14px}
+.rail a:hover .rom-lbl, .rail a.active .rom-lbl{opacity:1;transform:translateX(0)}
+.rail a.active{padding-left:22px}
+
+/* ─── Header ─────────────────────────────────────────────────────────── */
+header{
+  border-bottom:1px solid var(--border-strong);
+  padding:18px 0;position:sticky;top:0;
+  background:rgba(5,5,5,0.85);
+  backdrop-filter:blur(14px) saturate(120%);
+  -webkit-backdrop-filter:blur(14px) saturate(120%);
+  z-index:50;
+}
+.header-row{display:flex;justify-content:space-between;align-items:baseline;
+  gap:24px;flex-wrap:wrap}
+.brand{font-family:var(--serif);font-weight:300;font-size:22px;letter-spacing:-0.02em;
+  font-variation-settings:"opsz" 144}
+.brand small{font-family:var(--mono);font-size:10px;letter-spacing:0.18em;
+  color:var(--text-sub);text-transform:uppercase;margin-left:10px}
+.freshness{font-family:var(--mono);font-size:11px;color:var(--text-sub);
+  display:flex;gap:14px;align-items:center;letter-spacing:0.04em}
+.freshness .dot{width:6px;height:6px;border-radius:50%;background:var(--accent);
+  box-shadow:0 0 12px var(--accent);display:inline-block;margin-right:6px;
+  animation:pulse 2.5s infinite}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:0.5;transform:scale(0.85)}}
+.freshness .sep{color:var(--text-mute)}
+.freshness em{font-style:normal;color:var(--accent)}
+
+/* ─── Hero ───────────────────────────────────────────────────────────── */
+.hero{position:relative;padding:0;border-bottom:1px solid var(--border-strong);
+  overflow:hidden;min-height:620px;display:flex;align-items:center}
+.grid-3d{position:absolute;inset:0;perspective:1000px;perspective-origin:50% 50%;
+  z-index:1;pointer-events:none}
+.grid-3d-plane{position:absolute;bottom:-15%;left:-25%;right:-25%;height:90%;
+  background-image:linear-gradient(to right, rgba(212,168,90,0.18) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(212,168,90,0.12) 1px, transparent 1px);
+  background-size:60px 60px;transform:rotateX(72deg);transform-origin:50% 100%;
+  mask-image:radial-gradient(ellipse 70% 60% at 50% 100%, #000 30%, transparent 90%);
+  -webkit-mask-image:radial-gradient(ellipse 70% 60% at 50% 100%, #000 30%, transparent 90%);
+  animation:gridmove 28s linear infinite}
+.grid-3d-plane-top{position:absolute;top:-15%;left:-25%;right:-25%;height:60%;
+  background-image:linear-gradient(to right, rgba(255,255,255,0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255,255,255,0.04) 1px, transparent 1px);
+  background-size:80px 80px;transform:rotateX(-72deg);transform-origin:50% 0%;
+  mask-image:radial-gradient(ellipse 70% 60% at 50% 0%, #000 30%, transparent 90%);
+  -webkit-mask-image:radial-gradient(ellipse 70% 60% at 50% 0%, #000 30%, transparent 90%)}
+@keyframes gridmove{from{background-position:0 0}to{background-position:0 60px}}
+
+.float-nodes{position:absolute;inset:0;z-index:2;pointer-events:none}
+.node{position:absolute;font-family:var(--mono);font-size:10px;color:var(--text-sub);
+  letter-spacing:0.1em;opacity:0;animation:fade-in 1.2s ease forwards}
+.node::before{content:'';position:absolute;width:6px;height:6px;
+  border:1px solid var(--accent);background:var(--bg);top:-3px;left:-3px;
+  box-shadow:0 0 14px rgba(212,168,90,0.5)}
+.node-line{position:absolute;left:0;top:0;width:1px;
+  background:linear-gradient(to bottom, var(--accent), transparent);opacity:0.4}
+.n1{top:18%;left:12%;animation-delay:0.4s}.n1 .node-line{height:90px}
+.n1 span{position:absolute;left:14px;top:-2px;white-space:nowrap}
+.n2{top:62%;left:78%;animation-delay:0.7s}.n2 .node-line{height:60px}
+.n2 span{position:absolute;left:14px;top:-2px;white-space:nowrap}
+.n3{top:28%;left:62%;animation-delay:1.0s}.n3 .node-line{height:120px}
+.n3 span{position:absolute;left:14px;top:-2px;white-space:nowrap}
+.n4{top:70%;left:18%;animation-delay:1.3s}.n4 .node-line{height:40px}
+.n4 span{position:absolute;left:14px;top:-2px;white-space:nowrap}
+@keyframes fade-in{to{opacity:1}}
+
+.hero-content{position:relative;z-index:3;padding:80px 0 100px;width:100%}
+.hero-tag{font-family:var(--mono);font-size:11px;letter-spacing:0.3em;color:var(--accent);
+  text-transform:uppercase;margin-bottom:28px;
+  display:flex;align-items:center;gap:14px}
+.hero-tag::before, .hero-tag::after{content:'';flex:0 0 32px;height:1px;
+  background:linear-gradient(to right, transparent, var(--accent-dim))}
+.hero-tag::after{background:linear-gradient(to right, var(--accent-dim), transparent)}
+.hero-tag::after{flex:1;max-width:120px}
+.hero-tag::before{display:none}
+
+.hero-title{font-family:var(--serif);font-weight:200;
+  font-size:clamp(36px, 6.5vw, 80px);line-height:1.02;letter-spacing:-0.03em;
+  margin-bottom:28px;max-width:900px;font-variation-settings:"opsz" 144}
+.hero-title em{font-style:italic;color:var(--accent);font-weight:300;
+  font-variation-settings:"opsz" 144}
+.hero-sub{font-size:16px;color:var(--text-sub);max-width:560px;line-height:1.75}
+.hero-sub em{font-style:normal;color:var(--text);font-weight:500}
+
+.hero-kpis{display:grid;grid-template-columns:repeat(4,1fr);margin-top:60px;
+  border-top:1px solid var(--border-strong)}
+.kpi{padding:24px 24px 24px 0;border-right:1px solid var(--border-strong);
+  position:relative;display:flex;flex-direction:column;gap:8px}
+.kpi:last-child{border-right:none}
+.kpi+.kpi{padding-left:24px}
+.kpi-label{font-family:var(--mono);font-size:10px;letter-spacing:0.15em;
+  color:var(--text-sub);text-transform:uppercase}
+.kpi-value{font-family:var(--mono);font-weight:200;font-size:32px;
+  letter-spacing:-0.02em;line-height:1;color:var(--text);
+  font-variant-numeric:tabular-nums;
+  transition:color 0.6s ease}
+.kpi-value.loading{color:var(--text-mute)}
+.kpi-unit{font-size:13px;color:var(--text-sub);margin-left:4px;font-weight:300}
+.kpi-spark{width:100%;height:18px;margin:2px 0;display:block;opacity:0;
+  transition:opacity 0.8s ease}
+.kpi-spark.drawn{opacity:1}
+.kpi-delta{font-family:var(--mono);font-size:10px;color:var(--text-sub);
+  letter-spacing:0.03em}
+.kpi-delta.up{color:var(--accent)}
+
+/* ─── Section scaffold ───────────────────────────────────────────────── */
+section{padding:90px 0;border-bottom:1px solid var(--border);position:relative}
+.sec-head{display:grid;grid-template-columns:1fr auto;gap:32px;margin-bottom:42px;
+  align-items:end}
+.sec-tag{font-family:var(--mono);font-size:10px;letter-spacing:0.28em;color:var(--accent);
+  text-transform:uppercase;margin-bottom:12px;
+  display:flex;align-items:center;gap:14px}
+.sec-tag::after{content:'';flex:1;max-width:60px;height:1px;
+  background:linear-gradient(to right, var(--accent-dim), transparent)}
+h2{font-family:var(--serif);font-weight:200;
+  font-size:clamp(28px, 4vw, 46px);letter-spacing:-0.02em;line-height:1.12;
+  max-width:780px;font-variation-settings:"opsz" 144}
+h2 em{font-style:italic;color:var(--accent);font-weight:300}
+.sec-lede{font-size:15px;color:var(--text-sub);max-width:520px;line-height:1.8;
+  margin-top:16px}
+.sec-meta{font-family:var(--mono);font-size:11px;color:var(--text-mute);
+  text-align:right;line-height:1.85;letter-spacing:0.04em}
+
+/* ─── Scroll reveal ──────────────────────────────────────────────────── */
+.reveal{opacity:0;transform:translateY(24px);
+  transition:opacity 1s var(--ease-out), transform 1s var(--ease-out)}
+.reveal.in-view{opacity:1;transform:translateY(0)}
+
+/* ─── Module ─────────────────────────────────────────────────────────── */
+.module{
+  background:linear-gradient(180deg, var(--surface) 0%, var(--bg-elev) 100%);
+  border:1px solid var(--border);border-radius:var(--radius);
+  position:relative;overflow:hidden;
+  box-shadow:
+    0 1px 0 rgba(255,255,255,0.04) inset,
+    0 30px 80px -30px rgba(0,0,0,0.8),
+    0 0 0 1px rgba(255,255,255,0.01);
+}
+.module::before{content:'';position:absolute;top:0;left:0;right:0;height:1px;
+  background:linear-gradient(to right, transparent, rgba(212,168,90,0.35), transparent);
+  z-index:1}
+.module .corner{position:absolute;width:16px;height:16px;pointer-events:none;z-index:2;
+  opacity:0.6}
+.module .corner.tl{top:10px;left:10px;
+  border-top:1px solid var(--accent-dim);border-left:1px solid var(--accent-dim)}
+.module .corner.tr{top:10px;right:10px;
+  border-top:1px solid var(--accent-dim);border-right:1px solid var(--accent-dim)}
+.module .corner.bl{bottom:10px;left:10px;
+  border-bottom:1px solid var(--accent-dim);border-left:1px solid var(--accent-dim)}
+.module .corner.br{bottom:10px;right:10px;
+  border-bottom:1px solid var(--accent-dim);border-right:1px solid var(--accent-dim)}
+
+.module-header{padding:30px 36px 22px;border-bottom:1px solid var(--border);
+  position:relative;z-index:3}
+.module-title{font-family:var(--serif);font-weight:300;font-size:25px;
+  letter-spacing:-0.01em;margin-bottom:6px;font-variation-settings:"opsz" 144}
+.module-sub{font-family:var(--mono);font-size:11px;color:var(--text-sub);
+  letter-spacing:0.06em}
+.module-body{display:grid;grid-template-columns:1.6fr 1fr;gap:0;position:relative;z-index:2}
+.module-visual{padding:32px;border-right:1px solid var(--border);
+  min-height:460px;display:flex;flex-direction:column;justify-content:center;gap:24px}
+.module-explain{padding:32px;background:rgba(0,0,0,0.28)}
+
+.explain-section{margin-bottom:22px;padding-bottom:22px;border-bottom:1px solid var(--border)}
+.explain-section:last-child{margin-bottom:0;padding-bottom:0;border-bottom:none}
+.explain-label{font-family:var(--mono);font-size:10px;letter-spacing:0.18em;
+  color:var(--accent);text-transform:uppercase;margin-bottom:10px;display:block}
+.explain-body{font-size:13.5px;line-height:1.78;color:var(--text-sub)}
+.explain-body strong{color:var(--text);font-weight:500}
+.explain-body em{color:var(--accent);font-style:normal}
+.explain-stat{font-family:var(--mono);font-size:11.5px;color:var(--text);margin-top:8px;
+  display:flex;justify-content:space-between;gap:12px;font-variant-numeric:tabular-nums}
+.explain-stat .v{color:var(--accent)}
+
+/* ─── 3D scatter ─────────────────────────────────────────────────────── */
+.iso-stage{position:relative;width:100%;aspect-ratio:1.6/1;perspective:1500px;
+  margin-top:8px}
+.iso-scene{position:absolute;inset:0;transform-style:preserve-3d;
+  transform:rotateX(54deg) rotateZ(-30deg) scale(0.88);
+  transition:transform 0.8s var(--ease-out)}
+.iso-stage:hover .iso-scene{transform:rotateX(48deg) rotateZ(-26deg) scale(0.92)}
+.iso-floor{position:absolute;inset:0;
+  background-image:linear-gradient(to right, rgba(212,168,90,0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(212,168,90,0.08) 1px, transparent 1px);
+  background-size:10% 10%;border:1px solid rgba(212,168,90,0.2)}
+.iso-axis-x, .iso-axis-y, .iso-axis-z{position:absolute;font-family:var(--mono);
+  font-size:10px;color:var(--accent);letter-spacing:0.1em}
+.iso-axis-x{bottom:-30px;left:50%;transform:translateX(-50%)}
+.iso-axis-y{top:50%;left:-44px;transform:translateY(-50%) rotate(-90deg);
+  transform-origin:center}
+.iso-axis-z{top:-28px;right:-6px}
+.iso-pt{position:absolute;width:8px;height:8px;border-radius:50%;background:#777;
+  transform-style:preserve-3d;transition:opacity 0.6s ease;opacity:0}
+.iso-pt.drawn{opacity:1}
+.iso-pt::after{content:'';position:absolute;width:1px;left:50%;
+  background:linear-gradient(to bottom, rgba(255,255,255,0.2), transparent);
+  height:var(--h, 40px);top:8px;transform-origin:top;transform:rotateX(-90deg)}
+.iso-pt.current{background:var(--accent);
+  box-shadow:0 0 24px var(--accent), 0 0 4px var(--accent);
+  width:12px;height:12px}
+.iso-pt.current::after{background:linear-gradient(to bottom, var(--accent), transparent);
+  height:80px}
+.iso-reg-line{position:absolute;height:1.5px;
+  background:linear-gradient(to right, transparent, var(--accent), transparent);
+  box-shadow:0 0 8px rgba(212,168,90,0.4)}
+
+.eqn-badge{font-family:var(--mono);font-size:13px;background:var(--bg);
+  border:1px solid var(--border-strong);padding:14px 18px;border-radius:var(--radius);
+  display:inline-block;position:relative;font-variant-numeric:tabular-nums;align-self:flex-start}
+.eqn-badge::before{content:'EQUATION · OLS';position:absolute;top:-7px;left:14px;
+  font-size:8px;letter-spacing:0.25em;background:var(--bg);padding:0 6px;
+  color:var(--text-mute)}
+
+/* ─── Inline line chart ──────────────────────────────────────────────── */
+.fx-chart{width:100%;border:1px solid var(--border);border-radius:var(--radius);
+  background:rgba(0,0,0,0.25);position:relative;overflow:hidden}
+.fx-chart-head{display:flex;justify-content:space-between;align-items:baseline;
+  padding:14px 18px;border-bottom:1px solid var(--border)}
+.fx-chart-head .lbl{font-family:var(--mono);font-size:10px;letter-spacing:0.18em;
+  color:var(--text-sub);text-transform:uppercase}
+.fx-chart-head .legend{display:flex;gap:14px;font-family:var(--mono);font-size:9px;
+  letter-spacing:0.08em;color:var(--text-mute)}
+.fx-chart-head .legend i{display:inline-block;width:14px;height:1.5px;
+  vertical-align:middle;margin-right:6px}
+.fx-chart-head .legend i.actual{background:var(--accent)}
+.fx-chart-head .legend i.pred{background:var(--text-sub);
+  background-image:repeating-linear-gradient(to right, var(--text-sub) 0 4px, transparent 4px 8px)}
+.fx-chart svg{display:block;width:100%;height:160px}
+
+/* ─── Regime cards ───────────────────────────────────────────────────── */
+.regime-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-bottom:24px}
+.regime-card{
+  background:linear-gradient(160deg, var(--surface) 0%, var(--bg-elev) 100%);
+  border:1px solid var(--border);padding:28px;border-radius:var(--radius);
+  position:relative;overflow:hidden;
+  transition:transform 0.5s var(--ease-out), border-color 0.5s var(--ease-out),
+             box-shadow 0.5s var(--ease-out)
+}
+.regime-card:hover{transform:translateY(-2px);border-color:var(--border-glow);
+  box-shadow:0 20px 40px -20px rgba(0,0,0,0.6)}
+.regime-card::before{content:'';position:absolute;top:0;left:0;right:0;height:1px;
+  background:linear-gradient(to right, transparent, rgba(212,168,90,0.5), transparent)}
+.regime-name{font-family:var(--mono);font-size:10px;letter-spacing:0.2em;
+  color:var(--text-sub);text-transform:uppercase;margin-bottom:14px}
+.regime-phase{font-family:var(--serif);font-weight:300;font-size:26px;margin-bottom:6px;
+  color:var(--accent);font-style:italic;font-variation-settings:"opsz" 144}
+.regime-en{font-family:var(--mono);font-size:10px;color:var(--text-sub);
+  margin-bottom:22px;letter-spacing:0.1em}
+.regime-bar{height:2px;background:var(--border-strong);position:relative;
+  margin-bottom:10px;overflow:visible}
+.regime-bar-fill{position:absolute;left:0;top:0;height:100%;width:0;
+  background:linear-gradient(to right, var(--accent-dim), var(--accent));
+  box-shadow:0 0 8px rgba(212,168,90,0.4);
+  transition:width 1.4s var(--ease-out)}
+.regime-bar-marker{position:absolute;top:-3px;width:9px;height:9px;background:var(--bg);
+  border:1px solid var(--accent);border-radius:50%;transform:translateX(-50%);
+  box-shadow:0 0 12px rgba(212,168,90,0.6);
+  transition:left 1.4s var(--ease-out)}
+.regime-meta{font-family:var(--mono);font-size:9px;color:var(--text-mute);
+  display:flex;justify-content:space-between;letter-spacing:0.08em;margin-top:6px}
+.regime-detail{margin-top:18px;padding-top:18px;border-top:1px solid var(--border);
+  font-size:12.5px;line-height:1.7;color:var(--text-sub)}
+.regime-detail em{color:var(--text);font-style:normal}
+
+.regime-take{background:var(--surface);border:1px solid var(--border);
+  border-left:2px solid var(--accent);padding:26px 32px;border-radius:var(--radius);
+  display:grid;grid-template-columns:140px 1fr;gap:28px;position:relative;overflow:hidden}
+.regime-take::before{content:'';position:absolute;top:0;left:0;right:0;height:1px;
+  background:linear-gradient(to right, var(--accent), transparent)}
+.regime-take-label{font-family:var(--mono);font-size:10px;letter-spacing:0.2em;
+  color:var(--accent);text-transform:uppercase;padding-top:2px;line-height:1.5}
+.regime-take-body{font-size:13.5px;line-height:1.85;color:var(--text-sub)}
+.regime-take-body em{color:var(--accent);font-style:normal}
+.regime-take-body strong{color:var(--text);font-weight:500}
+
+/* ─── 3D bars (yields) ───────────────────────────────────────────────── */
+.curve-3d{position:relative;height:280px;perspective:1200px;margin:20px 0}
+.curve-scene{position:absolute;inset:0;transform-style:preserve-3d;
+  transform:rotateX(45deg) rotateY(-15deg)}
+.curve-floor{position:absolute;inset:0;
+  background-image:linear-gradient(to right, rgba(212,168,90,0.07) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(212,168,90,0.07) 1px, transparent 1px);
+  background-size:14.28% 25%;border:1px solid rgba(212,168,90,0.15)}
+.curve-bar{position:absolute;bottom:0;width:22px;
+  background:linear-gradient(to top, rgba(212,168,90,0.7), rgba(212,168,90,0.3));
+  border:1px solid var(--accent);border-bottom:none;transform-origin:bottom;
+  height:0;transition:height 1.4s var(--ease-out)}
+.curve-bar.kr{background:linear-gradient(to top, var(--accent), rgba(212,168,90,0.4));
+  box-shadow:0 0 12px rgba(212,168,90,0.5)}
+.curve-bar.us{background:linear-gradient(to top, #888, rgba(136,136,136,0.3));border-color:#888}
+.curve-bar.jp{background:linear-gradient(to top, #555, rgba(85,85,85,0.3));border-color:#555}
+.curve-bar.de{background:linear-gradient(to top, #999, rgba(153,153,153,0.3));border-color:#999}
+.curve-bar.cn{background:linear-gradient(to top, #777, rgba(119,119,119,0.3));border-color:#777}
+.curve-label{position:absolute;font-family:var(--mono);font-size:9px;
+  color:var(--text-sub);letter-spacing:0.1em;
+  transform:rotateX(-45deg) rotateY(15deg);white-space:nowrap}
+
+.yield-table{font-family:var(--mono);font-size:12px;width:100%;border-collapse:collapse;
+  font-variant-numeric:tabular-nums;margin-top:32px}
+.yield-table th{text-align:left;padding:12px 14px;font-size:10px;letter-spacing:0.15em;
+  color:var(--text-sub);text-transform:uppercase;font-weight:500;
+  border-bottom:1px solid var(--border-strong)}
+.yield-table td{padding:14px;border-bottom:1px solid var(--border)}
+.yield-table td.num{text-align:right}
+.yield-table tr:last-child td{border-bottom:none}
+.yield-table tr.highlight{background:rgba(212,168,90,0.04)}
+.yield-table .country{color:var(--text)}
+.yield-table .accent{color:var(--accent)}
+
+/* ─── DCA ────────────────────────────────────────────────────────────── */
+.dca-grid{display:grid;grid-template-columns:1fr 1.4fr;gap:0}
+.dca-controls{padding:32px;border-right:1px solid var(--border)}
+.dca-controls label{display:block;font-family:var(--mono);font-size:10px;
+  letter-spacing:0.15em;color:var(--text-sub);text-transform:uppercase;
+  margin-bottom:8px;margin-top:22px}
+.dca-controls label:first-of-type{margin-top:0}
+.dca-controls input,.dca-controls select{width:100%;background:var(--bg);
+  border:1px solid var(--border-strong);color:var(--text);padding:12px 14px;
+  font-family:var(--mono);font-size:13px;border-radius:var(--radius);
+  -webkit-appearance:none;appearance:none;transition:border-color 0.2s;
+  font-variant-numeric:tabular-nums}
+.dca-controls input:focus,.dca-controls select:focus{outline:none;border-color:var(--accent);
+  box-shadow:0 0 0 3px rgba(212,168,90,0.08)}
+.dca-result{padding:32px;background:rgba(0,0,0,0.3)}
+.dca-headline{font-family:var(--mono);font-weight:200;font-size:46px;color:var(--accent);
+  letter-spacing:-0.02em;margin:8px 0 0;text-shadow:0 0 24px rgba(212,168,90,0.3);
+  font-variant-numeric:tabular-nums}
+.dca-headline-lbl{font-family:var(--mono);font-size:10px;letter-spacing:0.18em;
+  color:var(--text-sub);text-transform:uppercase}
+.dca-split{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:32px;
+  padding-top:24px;border-top:1px solid var(--border)}
+.dca-split .row{font-family:var(--mono);font-size:14px;font-variant-numeric:tabular-nums}
+.dca-split .lbl{font-size:10px;color:var(--text-sub);letter-spacing:0.12em;
+  text-transform:uppercase;margin-bottom:8px}
+.warning{margin-top:28px;padding:18px 20px;border-left:2px solid var(--warn);
+  background:rgba(196,69,69,0.06);font-size:12.5px;line-height:1.8;color:var(--text-sub);
+  border-radius:0 var(--radius) var(--radius) 0}
+.warning .wlbl{font-family:var(--mono);font-size:10px;letter-spacing:0.2em;
+  color:var(--warn);text-transform:uppercase;margin-bottom:8px;display:block}
+.warning em{color:var(--text);font-style:normal}
+
+/* ─── AI brief ───────────────────────────────────────────────────────── */
+.ai-box{
+  background:radial-gradient(ellipse at top left, rgba(212,168,90,0.08), transparent 60%),
+    linear-gradient(180deg, var(--surface), var(--bg-elev));
+  border:1px solid var(--border-strong);padding:52px;border-radius:var(--radius);
+  position:relative;overflow:hidden;
+  box-shadow:0 30px 80px -30px rgba(0,0,0,0.8)}
+.ai-box::before{content:'';position:absolute;top:0;left:0;width:2px;height:100%;
+  background:linear-gradient(to bottom, transparent, var(--accent), transparent)}
+.ai-box::after{content:'';position:absolute;top:0;right:0;width:120px;height:120px;
+  background:radial-gradient(circle at top right, rgba(212,168,90,0.06), transparent 70%);
+  pointer-events:none}
+.ai-label{font-family:var(--mono);font-size:10px;letter-spacing:0.25em;color:var(--accent);
+  text-transform:uppercase;margin-bottom:22px;display:flex;align-items:center;gap:12px}
+.ai-label::after{content:'';flex:1;max-width:120px;height:1px;
+  background:linear-gradient(to right, var(--accent-dim), transparent)}
+.ai-text{font-family:var(--serif);font-weight:300;font-size:23px;line-height:1.62;
+  color:var(--text);max-width:66ch;letter-spacing:-0.01em;
+  font-variation-settings:"opsz" 144}
+.ai-text em{color:var(--accent);font-style:italic;font-weight:300}
+.ai-foot{margin-top:30px;font-family:var(--mono);font-size:10px;color:var(--text-mute);
+  letter-spacing:0.05em;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;
+  padding-top:20px;border-top:1px solid var(--border)}
+
+/* ─── Calendar ───────────────────────────────────────────────────────── */
+.cal-list{display:flex;flex-direction:column;border:1px solid var(--border);
+  border-radius:var(--radius);overflow:hidden;background:var(--surface)}
+.cal-item{display:grid;grid-template-columns:120px 1fr auto;gap:24px;
+  padding:22px 26px;align-items:center;border-bottom:1px solid var(--border);
+  transition:background 0.3s ease;position:relative}
+.cal-item::before{content:'';position:absolute;left:0;top:0;bottom:0;width:0;
+  background:var(--accent);transition:width 0.3s ease;opacity:0.6}
+.cal-item:hover{background:var(--surface-2)}
+.cal-item:hover::before{width:2px}
+.cal-item:last-child{border-bottom:none}
+.cal-date{font-family:var(--mono);font-size:12px;color:var(--accent);
+  letter-spacing:0.06em;font-variant-numeric:tabular-nums}
+.cal-title{font-size:14px;line-height:1.5}
+.cal-cat{font-family:var(--mono);font-size:10px;letter-spacing:0.18em;
+  color:var(--text-sub);text-transform:uppercase}
+
+/* ─── Footer ─────────────────────────────────────────────────────────── */
+footer{padding:60px 0 80px;color:var(--text-mute);font-family:var(--mono);
+  font-size:11px;line-height:1.9;letter-spacing:0.04em}
+footer .cols{display:grid;grid-template-columns:repeat(3,1fr);gap:48px;margin-bottom:32px}
+footer h4{font-size:10px;color:var(--accent);letter-spacing:0.22em;text-transform:uppercase;
+  margin-bottom:14px;font-weight:500}
+footer .bot{padding-top:24px;border-top:1px solid var(--border);
+  display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px}
+footer em{color:var(--accent);font-style:normal}
+
+/* ─── Responsive ─────────────────────────────────────────────────────── */
+@media (max-width: 1200px){
+  .rail{display:none}
+}
+@media (max-width: 980px){
+  .hero{min-height:auto}
+  .hero-content{padding:60px 0 60px}
+  .hero-title{font-size:clamp(34px, 9vw, 56px)}
+  .hero-kpis{grid-template-columns:repeat(2,1fr);margin-top:40px}
+  .kpi:nth-child(2){border-right:none}
+  .kpi:nth-child(1),.kpi:nth-child(2){border-bottom:1px solid var(--border-strong)}
+  .module-body{grid-template-columns:1fr}
+  .module-visual{border-right:none;border-bottom:1px solid var(--border);
+    min-height:auto;padding:24px}
+  .module-explain{padding:24px}
+  .dca-grid{grid-template-columns:1fr}
+  .dca-controls{border-right:none;border-bottom:1px solid var(--border)}
+  .regime-grid{grid-template-columns:1fr;gap:12px}
+  .regime-take{grid-template-columns:1fr;gap:12px}
+  footer .cols{grid-template-columns:1fr;gap:28px}
+  section{padding:50px 0}
+  .sec-head{grid-template-columns:1fr;gap:16px}
+  .sec-meta{text-align:left}
+  .ai-box{padding:32px 24px}
+  .ai-text{font-size:18px}
+  .cal-item{grid-template-columns:1fr;gap:6px;padding:16px 20px}
+  .iso-stage{aspect-ratio:1/1}
+  .freshness{font-size:10px;gap:10px}
+  .freshness .sep{display:none}
+}
+</style>
+</head>
+<body>
+
+<!-- KMM:DATA:START — inline data blocks. Refreshed by scripts/fetch_kmm_data.py in CI.
+     Editing between the markers manually is fine; the script will overwrite on next run. -->
+<script id="kmm-data-ecos" type="application/json">{"updated_at":"2026-05-28T06:00:00+09:00","source":"MOCK fallback — set ECOS_API_KEY to enable live data","policy_rate":{"current":2.75,"current_date":"2026-04-11","cycle_phase":"EASING","cycle_months_in":4,"history":[{"date":"2024-08-22","value":3.5},{"date":"2024-10-11","value":3.25},{"date":"2024-11-28","value":3.0},{"date":"2025-01-16","value":3.0},{"date":"2025-02-25","value":3.0},{"date":"2025-04-17","value":2.75},{"date":"2025-05-29","value":2.75},{"date":"2025-07-10","value":2.75},{"date":"2025-08-28","value":2.75},{"date":"2025-10-23","value":2.75},{"date":"2025-11-27","value":2.75},{"date":"2026-01-15","value":2.75},{"date":"2026-02-25","value":2.75},{"date":"2026-04-11","value":2.75}]},"usdkrw":{"current":1412.3,"current_date":"2026-05-27","delta_30d":-12.4,"vol_30d_pct":8.4,"history":[{"date":"2026-04-28","value":1424.7},{"date":"2026-04-29","value":1426.1},{"date":"2026-04-30","value":1421.5},{"date":"2026-05-01","value":1419.8},{"date":"2026-05-02","value":1422.0},{"date":"2026-05-03","value":1418.4},{"date":"2026-05-04","value":1420.2},{"date":"2026-05-05","value":1417.8},{"date":"2026-05-06","value":1415.5},{"date":"2026-05-07","value":1418.9},{"date":"2026-05-08","value":1416.2},{"date":"2026-05-09","value":1419.6},{"date":"2026-05-10","value":1414.8},{"date":"2026-05-11","value":1411.2},{"date":"2026-05-12","value":1413.7},{"date":"2026-05-13","value":1417.5},{"date":"2026-05-14","value":1415.1},{"date":"2026-05-15","value":1418.0},{"date":"2026-05-16","value":1413.4},{"date":"2026-05-17","value":1416.8},{"date":"2026-05-18","value":1414.0},{"date":"2026-05-19","value":1410.7},{"date":"2026-05-20","value":1413.5},{"date":"2026-05-21","value":1409.8},{"date":"2026-05-22","value":1412.4},{"date":"2026-05-23","value":1415.7},{"date":"2026-05-24","value":1413.2},{"date":"2026-05-25","value":1410.5},{"date":"2026-05-26","value":1413.8},{"date":"2026-05-27","value":1412.3}]}}</script>
+<script id="kmm-data-fred" type="application/json">{"updated_at":"2026-05-28T06:00:00+09:00","source":"MOCK fallback — set FRED_API_KEY to enable live data","fed_funds":{"current":4.375,"current_date":"2026-05-27","history":[{"date":"2024-09-18","value":4.875},{"date":"2024-11-07","value":4.625},{"date":"2024-12-18","value":4.375},{"date":"2025-01-29","value":4.375},{"date":"2025-03-19","value":4.375},{"date":"2025-05-07","value":4.375},{"date":"2025-06-18","value":4.375},{"date":"2025-07-30","value":4.375},{"date":"2025-09-17","value":4.375},{"date":"2025-11-05","value":4.375},{"date":"2025-12-17","value":4.375},{"date":"2026-01-28","value":4.375},{"date":"2026-03-18","value":4.375},{"date":"2026-05-07","value":4.375}]},"us_10y":{"current":4.42,"current_date":"2026-05-27","delta_30d":0.08,"history":[{"date":"2026-04-28","value":4.34},{"date":"2026-05-05","value":4.36},{"date":"2026-05-12","value":4.39},{"date":"2026-05-19","value":4.41},{"date":"2026-05-27","value":4.42}]},"dxy":{"current":104.21,"current_date":"2026-05-27","delta_30d":1.8,"history":[{"date":"2026-04-28","value":102.41},{"date":"2026-04-30","value":102.62},{"date":"2026-05-02","value":102.84},{"date":"2026-05-04","value":103.05},{"date":"2026-05-06","value":103.18},{"date":"2026-05-08","value":103.32},{"date":"2026-05-10","value":103.45},{"date":"2026-05-12","value":103.58},{"date":"2026-05-14","value":103.71},{"date":"2026-05-16","value":103.82},{"date":"2026-05-18","value":103.94},{"date":"2026-05-20","value":104.02},{"date":"2026-05-22","value":104.08},{"date":"2026-05-24","value":104.14},{"date":"2026-05-27","value":104.21}]},"global_10y":{"kr":{"value":3.18,"date":"2026-04-30","delta_30d":-0.04},"us":{"value":4.42,"date":"2026-05-27","delta_30d":0.08},"jp":{"value":1.48,"date":"2026-04-30","delta_30d":0.12},"de":{"value":2.61,"date":"2026-04-30","delta_30d":-0.02},"cn":{"value":2.05,"date":"2026-04-30","delta_30d":-0.06}}}</script>
+<script id="kmm-data-trade" type="application/json">{"updated_at":"2026-05-28T06:00:00+09:00","source":"MOCK fallback — KRX/MOTIE wiring TBD","foreign_net_buy_krx":{"current_eok":823,"current_date":"2026-05-27","streak_days":5,"streak_direction":"INFLOW","regime_position_pct":58,"history":[{"date":"2026-05-21","value":412},{"date":"2026-05-22","value":587},{"date":"2026-05-23","value":698},{"date":"2026-05-26","value":745},{"date":"2026-05-27","value":823}]},"trade_balance":{"month":"2026-04","balance_usd_mn":4820,"exports_yoy_pct":6.4,"imports_yoy_pct":3.1,"note":"월별 통관기준 잠정. MOTIE 발표가 다음 달 1일경 갱신."}}</script>
+<script id="kmm-data-calendar" type="application/json">{"updated_at":"2026-05-28T06:00:00+09:00","source":"Curated · BOK / FOMC / USTR / MOTIE schedules","events":[{"date":"2026-05-30","title":"한국은행 금융통화위원회 정례회의 · 기준금리 결정","category":"BOK"},{"date":"2026-06-11","title":"미국 FOMC 정례회의 · 점도표 업데이트 동반","category":"FED"},{"date":"2026-06-15","title":"한미 환율정책 협의 · Treasury Semi-Annual Report","category":"FX POLICY"},{"date":"2026-06-28","title":"USTR 무역장벽보고서 (NTE) 발표 · 對한국 항목 포함","category":"TRADE"},{"date":"2026-07-04","title":"6월 무역수지 발표 · 산업통상자원부","category":"KR DATA"}]}</script>
+<script id="kmm-data-ai-brief" type="application/json">{"updated_at":"2026-05-28T06:00:00+09:00","source":"MOCK fallback — set ANTHROPIC_API_KEY to enable daily Claude brief","model":"claude-opus-4-7","text":"한미 금리차가 어제와 같이 유지되었음에도 원/달러 환율이 0.45원 하락한 것은, 금리차 모형의 잔차가 <em>축소 압력을 받고 있다<\/em>는 신호다. 외국인 5일 연속 순매수와 동시에 발생한 점에서, 자금 유입이 환율을 끌어내리는 구조가 부분적으로 작동 중이다. 단, DXY가 동시에 +0.31 상승했다는 점은 이 움직임이 KRW의 <em>고유 강세<\/em>일 가능성을 시사한다. 통상 측면에서 환율 안정이 지속되면 5월 수출 단가에 미세한 하방 압력이 예상되며, 특히 반도체·자동차 부문 마진에 주의가 필요하다. 이 해석은 단일 일자의 변화에 기반한 것이므로 최소 5–10영업일의 누적 패턴으로 재확인이 필요하다."}</script>
+<script id="kmm-data-combined" type="application/json">{"updated_at":"2026-05-28T10:35:09+09:00","kr_policy_rate":2.75,"us_policy_rate":4.375,"rate_diff":-1.625,"rate_diff_delta_30d":0.0,"usdkrw":1412.3,"model":{"beta1":-68.29,"beta0":1241.47,"r_squared":0.5387,"n_months":52,"window":"2022-01..2026-04"},"predicted_fx":1352.44,"residual":59.86,"scatter":[{"dr":-0.5,"fx":1278,"month":"2022-03"},{"dr":-0.75,"fx":1295,"month":"2022-06"},{"dr":-1.0,"fx":1318,"month":"2022-09"},{"dr":-1.25,"fx":1340,"month":"2022-12"},{"dr":-1.5,"fx":1361,"month":"2023-03"},{"dr":-1.75,"fx":1378,"month":"2023-06"},{"dr":-2.0,"fx":1392,"month":"2023-09"},{"dr":-2.0,"fx":1378,"month":"2023-12"},{"dr":-1.75,"fx":1360,"month":"2024-03"},{"dr":-1.5,"fx":1342,"month":"2024-06"},{"dr":-2.0,"fx":1404,"month":"2024-09"},{"dr":-1.75,"fx":1382,"month":"2024-12"},{"dr":-1.5,"fx":1421,"month":"2025-03"},{"dr":-1.75,"fx":1418,"month":"2025-06"},{"dr":-1.625,"fx":1412.3,"month":"2026-05","current":true}]}</script>
+<!-- KMM:DATA:END -->
+
+<div class="scroll-progress" id="scroll-progress"></div>
+
+<nav class="rail" id="rail" aria-label="Sections">
+  <ol>
+    <li><a href="#sec-01"><span class="rom">I</span><span class="rom-lbl">Macro Core</span></a></li>
+    <li><a href="#sec-02"><span class="rom">II</span><span class="rom-lbl">Regime</span></a></li>
+    <li><a href="#sec-03"><span class="rom">III</span><span class="rom-lbl">Capital</span></a></li>
+    <li><a href="#sec-04"><span class="rom">IV</span><span class="rom-lbl">DCA</span></a></li>
+    <li><a href="#sec-05"><span class="rom">V</span><span class="rom-lbl">AI Brief</span></a></li>
+    <li><a href="#sec-06"><span class="rom">VI</span><span class="rom-lbl">Calendar</span></a></li>
+  </ol>
+</nav>
+
+<header>
+  <div class="wrap header-row">
+    <div class="brand">Korea Macro Monitor <small>v0.3 · KMM</small></div>
+    <div class="freshness">
+      <span><span class="dot"></span><span data-key="data-mode">LIVE · MOCK DATA</span></span>
+      <span class="sep">|</span>
+      <span data-key="data-stamp">2026-05-28 06:00 KST</span>
+      <span class="sep">|</span>
+      <span data-key="data-sources">ECOS · FRED</span>
+    </div>
+  </div>
+</header>
+
+<section class="hero">
+  <div class="grid-3d" aria-hidden="true">
+    <div class="grid-3d-plane"></div>
+    <div class="grid-3d-plane-top"></div>
+  </div>
+  <div class="float-nodes" aria-hidden="true">
+    <div class="node n1"><div class="node-line"></div><span data-key="node-fx">USD/KRW · 1,412.30</span></div>
+    <div class="node n2"><div class="node-line"></div><span data-key="node-dr">Δr · −1.625 %p</span></div>
+    <div class="node n3"><div class="node-line"></div><span data-key="node-dxy">DXY · 104.21</span></div>
+    <div class="node n4"><div class="node-line"></div><span data-key="node-flow">FOREIGN +823 억</span></div>
+  </div>
+
+  <div class="wrap hero-content">
+    <div class="hero-tag reveal">A Trade-Centric Macro Lens · 2026</div>
+    <h1 class="hero-title reveal">예측하지 않는다,<br><em>해석한다.</em></h1>
+    <p class="hero-sub reveal">한국 경제의 거시·제도·자본흐름 상태를 국제통상 관점에서 모니터링한다. <em>종목 추천이 아닌, 구조 해석.</em> 마켓 타이밍이 아닌, 국면 인식.</p>
+
+    <div class="hero-kpis reveal">
+      <div class="kpi">
+        <div class="kpi-label">KR − US 정책금리차</div>
+        <div class="kpi-value loading" data-num="rate-diff" data-decimals="3" data-suffix-key="rate-diff-unit">—</div>
+        <svg class="kpi-spark" data-spark="rate-diff" viewBox="0 0 80 18" preserveAspectRatio="none"></svg>
+        <div class="kpi-delta up" data-key="rate-diff-delta">—</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">USD/KRW</div>
+        <div class="kpi-value loading" data-num="usdkrw" data-decimals="2">—</div>
+        <svg class="kpi-spark" data-spark="usdkrw" viewBox="0 0 80 18" preserveAspectRatio="none"></svg>
+        <div class="kpi-delta" data-key="usdkrw-delta">—</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">DXY · Dollar Index</div>
+        <div class="kpi-value loading" data-num="dxy" data-decimals="2">—</div>
+        <svg class="kpi-spark" data-spark="dxy" viewBox="0 0 80 18" preserveAspectRatio="none"></svg>
+        <div class="kpi-delta up" data-key="dxy-delta">—</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">외국인 순매수 · KOSPI</div>
+        <div class="kpi-value loading" data-num="flow" data-decimals="0" data-suffix-key="flow-unit">—</div>
+        <svg class="kpi-spark" data-spark="flow" viewBox="0 0 80 18" preserveAspectRatio="none"></svg>
+        <div class="kpi-delta up" data-key="flow-delta">—</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="sec-01">
+<div class="wrap">
+  <div class="sec-head reveal">
+    <div>
+      <div class="sec-tag">01 · MACRO CORE</div>
+      <h2>금리차가 환율을 <em>얼마나</em> 설명하는가</h2>
+      <p class="sec-lede">2022–2026 월별 데이터로 추정한 단순 회귀모형. 현재 잔차는 구조적 신호다 — 모형이 설명하지 못하는 부분이 곧 통상의 본질이다.</p>
+    </div>
+    <div class="sec-meta">
+      Lee Gyeong-jun (2026)<br>
+      OLS · <span data-key="ols-n">n=52</span><br>
+      <span data-key="ols-window">2022-01..2026-04</span>
+    </div>
+  </div>
+
+  <div class="module reveal">
+    <span class="corner tl"></span><span class="corner tr"></span>
+    <span class="corner bl"></span><span class="corner br"></span>
+    <div class="module-header">
+      <div class="module-title">USD/KRW = β₁ · Δr + β₀</div>
+      <div class="module-sub">3D PROJECTION · Z-AXIS = TIME · DATA-DRIVEN</div>
+    </div>
+    <div class="module-body">
+      <div class="module-visual">
+        <div class="eqn-badge" data-key="eqn-badge">USD/KRW = −68.29 · Δr + 1,241.47</div>
+        <div class="iso-stage">
+          <div class="iso-scene" id="iso-scene">
+            <div class="iso-floor"></div>
+            <div class="iso-reg-line" style="top:50%;left:10%;width:80%;transform:rotate(-22deg) translateZ(2px)"></div>
+          </div>
+          <div class="iso-axis-x">Δr (KR − US) %p →</div>
+          <div class="iso-axis-y">USD/KRW</div>
+          <div class="iso-axis-z">↑ TIME</div>
+        </div>
+
+        <div class="fx-chart">
+          <div class="fx-chart-head">
+            <span class="lbl">USD/KRW · 30D · Actual vs. Model</span>
+            <span class="legend">
+              <span><i class="actual"></i>ACTUAL</span>
+              <span><i class="pred"></i>MODEL</span>
+            </span>
+          </div>
+          <svg id="fx-chart-svg" preserveAspectRatio="none"></svg>
+        </div>
+      </div>
+
+      <div class="module-explain">
+        <div class="explain-section">
+          <span class="explain-label">What this shows</span>
+          <p class="explain-body">X축은 한미 정책금리차, Y축은 원/달러 환율, Z축은 시간. <strong>금이 박힌 큰 점</strong>이 현재, 흩어진 작은 점들이 과거 월별 데이터. 아래 라인 차트는 최근 30일의 실제 환율과 회귀모형 추정치의 거리를 보여준다.</p>
+        </div>
+        <div class="explain-section">
+          <span class="explain-label">Current Reading</span>
+          <div class="explain-stat"><span>현재 Δr</span><span class="v" data-key="cr-dr">—</span></div>
+          <div class="explain-stat"><span>모형 예측 환율</span><span class="v" data-key="cr-pred">—</span></div>
+          <div class="explain-stat"><span>실제 환율</span><span class="v" data-key="cr-actual">—</span></div>
+          <div class="explain-stat"><span>잔차 (잡히지 않는 압력)</span><span class="v" data-key="cr-resid">—</span></div>
+        </div>
+        <div class="explain-section">
+          <span class="explain-label">Interpretation</span>
+          <p class="explain-body" data-key="cr-interp">R² = <em>0.54</em> — 금리차가 환율 변동의 약 절반을 설명한다. 남은 부분은 무역수지, 외국인 자금, 지정학 리스크, 정책 기대 같은 <strong>제3변수</strong>의 몫이다. 현재 양(+) 잔차는 모형이 예측한 것보다 원화가 더 약하다는 의미 — <em>금리만으로 설명되지 않는 추가적 약세 압력</em>이 작동 중이다.</p>
+        </div>
+        <div class="explain-section">
+          <span class="explain-label">Caveat</span>
+          <p class="explain-body">단순 OLS는 시계열의 자기상관과 구조적 단절(regime break)을 가정하지 않는다. 2022 미 연준 긴축 전환, 2024 한국 인하 시작 같은 시점에 모형 안정성이 흔들렸을 가능성이 있다.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</section>
+
+<section id="sec-02">
+<div class="wrap">
+  <div class="sec-head reveal">
+    <div>
+      <div class="sec-tag">02 · REGIME DETECTOR</div>
+      <h2>지금은 어떤 <em>국면</em>에 있는가</h2>
+      <p class="sec-lede">퀀트 전략이 부서지는 순간은 regime이 바뀔 때다. 현재 어떤 체제에 있는지 명시적으로 표시하는 것은, 예측하지 않기 위한 전제 조건이다.</p>
+    </div>
+    <div class="sec-meta">
+      <span data-key="regime-window">200D z-score 기반</span><br>
+      체제 분류 · 단순 임계값
+    </div>
+  </div>
+
+  <div class="regime-grid reveal">
+    <div class="regime-card">
+      <div class="regime-name">금리 사이클 · BOK</div>
+      <div class="regime-phase" data-key="rg1-phase">인하기</div>
+      <div class="regime-en" data-key="rg1-en">EASING · 4M IN</div>
+      <div class="regime-bar"><div class="regime-bar-fill" data-key="rg1-fill" style="width:35%"></div><div class="regime-bar-marker" data-key="rg1-marker" style="left:35%"></div></div>
+      <div class="regime-meta"><span>HIKE</span><span>HOLD</span><span>CUT</span></div>
+      <div class="regime-detail" data-key="rg1-detail">2026-01부터 시작된 인하 사이클. 통상 인하 초기 4–8개월은 시장이 <em>추가 인하 기대</em>를 가격에 반영하는 구간이다.</div>
+    </div>
+    <div class="regime-card">
+      <div class="regime-name">환율 변동성 · USD/KRW</div>
+      <div class="regime-phase" data-key="rg2-phase">고변동</div>
+      <div class="regime-en" data-key="rg2-en">HIGH-VOL · 30D σ=8.4%</div>
+      <div class="regime-bar"><div class="regime-bar-fill" data-key="rg2-fill" style="width:72%"></div><div class="regime-bar-marker" data-key="rg2-marker" style="left:72%"></div></div>
+      <div class="regime-meta"><span>LOW</span><span>NORMAL</span><span>HIGH</span></div>
+      <div class="regime-detail">장기 평균 5–6% 대비 높은 수준. 수출기업 환헤지 코스트 상승 = <em>수출 마진 압박 가능성</em>.</div>
+    </div>
+    <div class="regime-card">
+      <div class="regime-name">외국인 자금흐름</div>
+      <div class="regime-phase" data-key="rg3-phase">순유입 전환</div>
+      <div class="regime-en" data-key="rg3-en">INFLOW PIVOT · 5D</div>
+      <div class="regime-bar"><div class="regime-bar-fill" data-key="rg3-fill" style="width:58%"></div><div class="regime-bar-marker" data-key="rg3-marker" style="left:58%"></div></div>
+      <div class="regime-meta"><span>OUT</span><span>NEUTRAL</span><span>IN</span></div>
+      <div class="regime-detail">단기 유입 전환 신호. 단, 5일은 통계적으로 약한 표본 — <em>최소 15D 누적 확인 필요</em>.</div>
+    </div>
+  </div>
+
+  <div class="regime-take reveal">
+    <div class="regime-take-label">TRADE<br>IMPLICATION</div>
+    <div class="regime-take-body">세 국면을 조합하면 <strong>"금리 인하기 + 고변동 + 외국인 유입 초기"</strong> — 일반적으로 환율 안정화 압력이 누적되는 시점이지만, DXY가 동시에 강세인 점은 KRW 강세가 <em>달러 약세의 거울</em>이 아닌 한국 고유 변수에 의한 것이라는 신호다. 통상 측면에서는 수출 단가에 미세한 하방 압력이 누적되며, 반도체·자동차 마진에 주의가 필요한 국면. 단, 이 해석은 과거 동일 조합 표본이 적어 신중하게 받아들여야 한다.</div>
+  </div>
+</div>
+</section>
+
+<section id="sec-03">
+<div class="wrap">
+  <div class="sec-head reveal">
+    <div>
+      <div class="sec-tag">03 · CAPITAL FLOWS</div>
+      <h2>자본은 <em>어디로</em> 흐르는가</h2>
+      <p class="sec-lede">장기 국채 수익률은 환율의 또 다른 축이다. 한미·한일 스프레드는 캐리트레이드 압력과 직결된다.</p>
+    </div>
+    <div class="sec-meta">최신 종가<br>FRED · OECD long-term rates</div>
+  </div>
+
+  <div class="module reveal">
+    <span class="corner tl"></span><span class="corner tr"></span>
+    <span class="corner bl"></span><span class="corner br"></span>
+    <div class="module-header">
+      <div class="module-title">10년물 국채 수익률 · 3D View</div>
+      <div class="module-sub">국가별 비교 · UNIT %</div>
+    </div>
+    <div class="module-body">
+      <div class="module-visual" style="justify-content:flex-start">
+        <div class="curve-3d" id="curve-3d">
+          <div class="curve-scene" id="curve-scene">
+            <div class="curve-floor"></div>
+          </div>
+        </div>
+        <table class="yield-table" id="yield-table">
+          <thead><tr><th>국가</th><th class="num">10Y</th><th class="num">30D Δ</th><th class="num">vs KR</th></tr></thead>
+          <tbody id="yield-tbody"></tbody>
+        </table>
+      </div>
+
+      <div class="module-explain">
+        <div class="explain-section">
+          <span class="explain-label">Why this matters</span>
+          <p class="explain-body" data-key="cap-why">장기 국채 수익률은 그 나라 자본의 <strong>균형 가격</strong>이다. 한미 스프레드가 벌어졌다는 것은, 같은 만기 채권을 미국에서 사면 한국보다 <em>더 받는다</em>는 의미. 이론적으로는 KRW에 자본 유출 압력으로 작용한다.</p>
+        </div>
+        <div class="explain-section">
+          <span class="explain-label">Carry trade angle</span>
+          <p class="explain-body" data-key="cap-carry">JPY는 단기 정책금리뿐 아니라 장기 수익률도 한국보다 낮다 — <em>"엔 빌려 원으로 굴리는"</em> 캐리 매력이 살아있는 환경. 반대로 KRW를 빌려 USD로 가는 캐리는 양의 압력을 받는 상태.</p>
+        </div>
+        <div class="explain-section">
+          <span class="explain-label">Caveat</span>
+          <p class="explain-body">장기 금리는 <strong>인플레이션 기대 + 실질금리 + 기간 프리미엄</strong>의 합이다. 단순 스프레드로 자본 흐름 방향을 단정할 수 없다 — 한국 채권의 환헤지 후 수익률(hedged yield)이 실제 결정 변수.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</section>
+
+<section id="sec-04">
+<div class="wrap">
+  <div class="sec-head reveal">
+    <div>
+      <div class="sec-tag">04 · DCA SIMULATOR</div>
+      <h2>마켓 타이밍 대신 <em>적립</em></h2>
+      <p class="sec-lede">김민겸 (2026)이 개인 투자자에게 권한 방식. 단, 시뮬레이션 결과에는 항상 생존편향이라는 함정이 따라온다.</p>
+    </div>
+    <div class="sec-meta">Mock backtest engine<br>To be wired to KRX data</div>
+  </div>
+
+  <div class="module reveal">
+    <span class="corner tl"></span><span class="corner tr"></span>
+    <span class="corner bl"></span><span class="corner br"></span>
+    <div class="dca-grid">
+      <div class="dca-controls">
+        <label>월 적립액 (KRW)</label>
+        <input type="number" id="dca-amount" value="500000" step="100000">
+        <label>적립 기간 (년)</label>
+        <input type="number" id="dca-years" value="10" min="1" max="30">
+        <label>자산 선택</label>
+        <select id="dca-asset">
+          <option value="kospi">KOSPI Index</option>
+          <option value="sp500">S&amp;P 500</option>
+          <option value="ktb">한국 국고채 10Y</option>
+          <option value="mix6040">혼합 (KOSPI 60% · 채권 40%)</option>
+        </select>
+        <label>시작 시점</label>
+        <select id="dca-start">
+          <option value="2015">2015 시작 (평균 국면)</option>
+          <option value="2008">2008 시작 (금융위기 직후)</option>
+          <option value="2020">2020 시작 (팬데믹 직후)</option>
+        </select>
+      </div>
+      <div class="dca-result">
+        <div class="dca-headline-lbl">총 평가액 · ESTIMATED VALUE</div>
+        <div class="dca-headline" id="dca-value">₩ 76,840,000</div>
+        <div class="dca-split">
+          <div class="row"><div class="lbl">총 납입원금</div><div id="dca-principal">₩ 60,000,000</div></div>
+          <div class="row"><div class="lbl">연환산 수익률</div><div id="dca-yield">+5.21%</div></div>
+          <div class="row"><div class="lbl">손실 구간</div><div id="dca-drawdown">28개월</div></div>
+          <div class="row"><div class="lbl">최대 낙폭 (MDD)</div><div id="dca-mdd">−24.3%</div></div>
+        </div>
+        <div class="warning">
+          <span class="wlbl">⚠ Survivorship Bias · 생존편향 경고</span>
+          이 시뮬레이션은 <em>현재 살아남은 KOSPI 구성종목 기준</em>이다. 과거에 상장폐지되거나 합병으로 사라진 종목은 데이터에 포함되지 않아, 실제 적립식 투자자가 경험했을 수익률은 이 값보다 <em>낮을 가능성이 높다</em>. 김민겸(2026) 인터뷰에서 지적한 핵심 함정 — 모든 백테스트 결과는 이 편향을 의심하며 읽어야 한다.
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</section>
+
+<section id="sec-05">
+<div class="wrap">
+  <div class="sec-head reveal">
+    <div>
+      <div class="sec-tag">05 · AI INTERPRETATION</div>
+      <h2>오늘의 거시 <em>해설</em></h2>
+      <p class="sec-lede">Claude API가 매일 거시 데이터의 변화를 읽고 국제통상 관점에서 한 문단으로 해석한다. 종목 추천 없음. 구조 설명만.</p>
+    </div>
+    <div class="sec-meta">Anthropic · daily<br>GitHub Actions @ 06:00 KST</div>
+  </div>
+
+  <div class="ai-box reveal">
+    <div class="ai-label">AI MACRO BRIEF · <span data-key="ai-stamp">2026-05-28 06:00 KST</span></div>
+    <div class="ai-text" data-key="ai-text">한미 금리차가 어제와 같이 유지되었음에도 원/달러 환율이 0.45원 하락한 것은, 금리차 모형의 잔차가 <em>축소 압력을 받고 있다</em>는 신호다.</div>
+    <div class="ai-foot">
+      <span>⌁ 통계 모형과 거시 데이터 변화에 기반한 해석. 투자 조언 아님.</span>
+      <span data-key="ai-model">MODEL: claude-opus-4-7</span>
+    </div>
+  </div>
+</div>
+</section>
+
+<section id="sec-06">
+<div class="wrap">
+  <div class="sec-head reveal">
+    <div>
+      <div class="sec-tag">06 · POLICY CALENDAR</div>
+      <h2>regime break의 <em>트리거</em></h2>
+      <p class="sec-lede">예측이 아닌 준비. 모든 모형은 제도 변화 시점에 깨진다 — 그 시점이 언제인지 미리 알아두는 것은 모형의 한계를 보완하는 가장 단순한 방법이다.</p>
+    </div>
+    <div class="sec-meta">BOK · FOMC · USTR · MOTIE</div>
+  </div>
+
+  <div class="cal-list reveal" id="cal-list"></div>
+</div>
+</section>
+
+<footer>
+<div class="wrap">
+  <div class="cols">
+    <div>
+      <h4>Methodology</h4>
+      회귀모형: 2022–2026 월별 데이터 OLS 추정<br>
+      Regime detector: 200D z-score 기반 임계값 분류<br>
+      DCA 시뮬레이터: 월말 종가, 정액 적립 가정<br>
+      AI 해설: 매일 06:00 KST 갱신, Anthropic API
+    </div>
+    <div>
+      <h4>Data Sources</h4>
+      한국은행 ECOS API — 정책금리, 환율<br>
+      FRED API — Fed funds, 10Y 수익률, USD index<br>
+      OECD · long-term interest rates<br>
+      MOTIE — 무역수지 (수동 업데이트)
+    </div>
+    <div>
+      <h4>Disclaimer</h4>
+      본 사이트는 학술적 분석 목적의 비영리 프로젝트.<br>
+      투자 조언이 아니며, 모든 데이터에는 측정 오차와 표본 한계가 존재.<br>
+      <span data-key="data-disclaimer">현재 일부 데이터는 <em>MOCK</em>이며, API 키 설정 후 갱신됨.</span>
+    </div>
+  </div>
+  <div class="bot">
+    <span>© 2026 · Korea Macro Monitor · Built with Claude Code</span>
+    <span>Lee Gyeong-jun · GLOBE</span>
+  </div>
+</div>
+</footer>
+
+<script>
+/* ─── Helpers ─────────────────────────────────────────────────────────── */
+const $ = (s, r=document) => r.querySelector(s);
+const $$ = (s, r=document) => Array.from(r.querySelectorAll(s));
+
+const fmtNum = (v, d=0) => Number(v).toLocaleString('ko-KR', {
+  minimumFractionDigits: d, maximumFractionDigits: d
+});
+const fmtSigned = (v, d=2) => (v >= 0 ? '+' : '−') + fmtNum(Math.abs(v), d);
+const fmtKRW = n => '₩ ' + Math.round(n).toLocaleString('ko-KR');
+const fmtPct = n => (n>=0?'+':'') + (n*100).toFixed(2) + '%';
+
+function readInline(name) {
+  const el = document.getElementById(`kmm-data-${name}`);
+  if (!el) return null;
+  try { return JSON.parse(el.textContent); }
+  catch (e) { console.warn(`KMM: inline ${name} parse fail`, e); return null; }
+}
+async function fetchJSON(path) {
+  try {
+    const r = await fetch(path, { cache: 'no-store' });
+    if (!r.ok) throw new Error(`${r.status}`);
+    return await r.json();
+  } catch (e) {
+    console.warn(`KMM: fetch ${path} failed`, e);
+    return null;
+  }
+}
+async function loadData(name) {
+  return readInline(name) || await fetchJSON(`./data/${name}.json`);
+}
+
+function setText(key, value) {
+  $$(`[data-key="${key}"]`).forEach(el => { el.textContent = value; });
+}
+function setHTML(key, value) {
+  $$(`[data-key="${key}"]`).forEach(el => { el.innerHTML = value; });
+}
+
+function easeOutCubic(t) { return 1 - Math.pow(1 - t, 3); }
+
+function countUp(el, target, decimals=0, prefix='', suffix='', duration=1200) {
+  const start = performance.now();
+  const from = 0;
+  const isNeg = target < 0;
+  const abs = Math.abs(target);
+  function step(now) {
+    const p = Math.min(1, (now - start) / duration);
+    const v = from + (abs - from) * easeOutCubic(p);
+    const formatted = fmtNum(v, decimals);
+    el.textContent = prefix + (isNeg ? '−' : '') + formatted + suffix;
+    if (p < 1) requestAnimationFrame(step);
+  }
+  el.classList.remove('loading');
+  requestAnimationFrame(step);
+}
+
+/* ─── Sparkline ───────────────────────────────────────────────────────── */
+function renderSparkline(svg, values) {
+  if (!svg || !values || values.length < 2) return;
+  const W = 80, H = 18;
+  const min = Math.min(...values), max = Math.max(...values);
+  const span = (max - min) || 1;
+  const xs = values.map((_, i) => (i / (values.length - 1)) * W);
+  const ys = values.map(v => H - ((v - min) / span) * (H - 4) - 2);
+  const d = xs.map((x, i) => `${i === 0 ? 'M' : 'L'} ${x.toFixed(2)} ${ys[i].toFixed(2)}`).join(' ');
+  const area = `${d} L ${W} ${H} L 0 ${H} Z`;
+  const lastIdx = values.length - 1;
+  svg.innerHTML = `
+    <defs>
+      <linearGradient id="spk-grad-${Math.random().toString(36).slice(2,7)}" x1="0" x2="0" y1="0" y2="1">
+        <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.3"/>
+        <stop offset="100%" stop-color="var(--accent)" stop-opacity="0"/>
+      </linearGradient>
+    </defs>
+    <path d="${area}" fill="var(--accent-faint)"/>
+    <path d="${d}" fill="none" stroke="var(--accent)" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="${xs[lastIdx].toFixed(2)}" cy="${ys[lastIdx].toFixed(2)}" r="1.6" fill="var(--accent)"/>
+  `;
+  svg.classList.add('drawn');
+}
+
+/* ─── FX line chart (USD/KRW vs model prediction) ─────────────────────── */
+function renderFXChart(history, predicted) {
+  const svg = $('#fx-chart-svg');
+  if (!svg || !history || history.length < 2) return;
+  const W = 800, H = 160;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.setAttribute('width', '100%');
+  svg.setAttribute('height', H);
+  const pad = { t: 16, r: 16, b: 26, l: 52 };
+  const vals = history.map(o => o.value);
+  const allVals = predicted != null ? [...vals, predicted] : vals;
+  const min = Math.min(...allVals), max = Math.max(...allVals);
+  const span = (max - min) || 1;
+  const yPad = span * 0.15;
+  const yMin = min - yPad, yMax = max + yPad;
+  const x = i => pad.l + (i / (history.length - 1)) * (W - pad.l - pad.r);
+  const y = v => H - pad.b - ((v - yMin) / (yMax - yMin)) * (H - pad.t - pad.b);
+  const d = history.map((o, i) => `${i === 0 ? 'M' : 'L'} ${x(i).toFixed(2)} ${y(o.value).toFixed(2)}`).join(' ');
+  const area = `${d} L ${x(history.length - 1).toFixed(2)} ${(H - pad.b).toFixed(2)} L ${x(0).toFixed(2)} ${(H - pad.b).toFixed(2)} Z`;
+
+  // y-axis labels (4 ticks)
+  const ticks = 4;
+  let yTicks = '';
+  let yLabels = '';
+  for (let i = 0; i <= ticks; i++) {
+    const v = yMin + ((yMax - yMin) * i / ticks);
+    const yy = y(v).toFixed(2);
+    yTicks += `<line x1="${pad.l}" x2="${W - pad.r}" y1="${yy}" y2="${yy}" stroke="var(--border)" stroke-dasharray="2,5"/>`;
+    yLabels += `<text x="${pad.l - 8}" y="${yy}" text-anchor="end" dominant-baseline="middle" fill="var(--text-mute)" font-family="var(--mono)" font-size="9">${v.toFixed(1)}</text>`;
+  }
+  // x labels: first and last date
+  const firstD = history[0].date, lastD = history[history.length - 1].date;
+  const xLabels = `
+    <text x="${pad.l}" y="${H - 8}" text-anchor="start" fill="var(--text-mute)" font-family="var(--mono)" font-size="9">${firstD}</text>
+    <text x="${W - pad.r}" y="${H - 8}" text-anchor="end" fill="var(--text-mute)" font-family="var(--mono)" font-size="9">${lastD}</text>
+  `;
+  // model prediction horizontal line
+  let predLine = '';
+  if (predicted != null) {
+    const yp = y(predicted).toFixed(2);
+    predLine = `
+      <line x1="${pad.l}" x2="${W - pad.r}" y1="${yp}" y2="${yp}" stroke="var(--text-sub)" stroke-width="1" stroke-dasharray="4,4" opacity="0.55"/>
+      <text x="${W - pad.r - 6}" y="${(parseFloat(yp) - 6).toFixed(2)}" text-anchor="end" fill="var(--text-sub)" font-family="var(--mono)" font-size="9" letter-spacing="0.06em">MODEL ${predicted.toFixed(2)}</text>
+    `;
+  }
+  const lastIdx = history.length - 1;
+  const lastX = x(lastIdx).toFixed(2);
+  const lastY = y(history[lastIdx].value).toFixed(2);
+  svg.innerHTML = `
+    <defs>
+      <linearGradient id="fx-grad" x1="0" x2="0" y1="0" y2="1">
+        <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.28"/>
+        <stop offset="100%" stop-color="var(--accent)" stop-opacity="0"/>
+      </linearGradient>
+    </defs>
+    ${yTicks}
+    ${yLabels}
+    ${xLabels}
+    <path d="${area}" fill="url(#fx-grad)"/>
+    ${predLine}
+    <path d="${d}" fill="none" stroke="var(--accent)" stroke-width="1.4" stroke-linejoin="round"/>
+    <circle cx="${lastX}" cy="${lastY}" r="3.5" fill="var(--accent)"/>
+    <circle cx="${lastX}" cy="${lastY}" r="6" fill="none" stroke="var(--accent)" stroke-width="0.5" opacity="0.5"/>
+  `;
+}
+
+/* ─── 3D scatter ──────────────────────────────────────────────────────── */
+function renderIsoScatter(scatter) {
+  const scene = $('#iso-scene');
+  if (!scene || !scatter || !scatter.length) return;
+  // remove old dots (keep .iso-floor + .iso-reg-line)
+  $$('#iso-scene .iso-pt').forEach(el => el.remove());
+  const drs = scatter.map(p => p.dr);
+  const fxs = scatter.map(p => p.fx);
+  const drMin = Math.min(...drs), drMax = Math.max(...drs);
+  const fxMin = Math.min(...fxs), fxMax = Math.max(...fxs);
+  const N = scatter.length;
+  scatter.forEach((p, i) => {
+    const xPct = 10 + 80 * ((p.dr - drMin) / ((drMax - drMin) || 1));
+    const yPct = 85 - 70 * ((p.fx - fxMin) / ((fxMax - fxMin) || 1));
+    const zPx = 8 + 150 * (i / Math.max(1, N - 1));
+    const h = 20 + 70 * (i / Math.max(1, N - 1));
+    const dot = document.createElement('div');
+    dot.className = 'iso-pt' + (p.current ? ' current' : '');
+    dot.style.left = xPct + '%';
+    dot.style.top = yPct + '%';
+    dot.style.transform = `translateZ(${zPx}px)`;
+    dot.style.setProperty('--h', `${h}px`);
+    dot.style.transitionDelay = `${i * 40}ms`;
+    scene.appendChild(dot);
+    requestAnimationFrame(() => dot.classList.add('drawn'));
+  });
+}
+
+/* ─── 10Y bars + table ────────────────────────────────────────────────── */
+function render10Y(global10) {
+  if (!global10) return;
+  const scene = $('#curve-scene');
+  const tbody = $('#yield-tbody');
+  if (!scene || !tbody) return;
+
+  const order = ['kr', 'us', 'jp', 'de', 'cn'];
+  const labels = { kr: '한국', us: '미국', jp: '일본', de: '독일', cn: '중국' };
+  const names = { kr: 'KR', us: 'US', jp: 'JP', de: 'DE', cn: 'CN' };
+
+  // bars
+  $$('#curve-scene .curve-bar, #curve-scene .curve-label').forEach(el => el.remove());
+  const vals = order.map(c => global10[c]?.value).filter(v => v != null);
+  if (!vals.length) return;
+  const maxVal = Math.max(...vals);
+
+  order.forEach((code, i) => {
+    const item = global10[code];
+    if (!item) return;
+    const left = 8 + i * 14;  // %
+    const bar = document.createElement('div');
+    bar.className = `curve-bar ${code}`;
+    bar.style.left = left + '%';
+    scene.appendChild(bar);
+    setTimeout(() => {
+      bar.style.height = ((item.value / maxVal) * 90) + '%';
+    }, 200 + i * 100);
+
+    const lbl = document.createElement('div');
+    lbl.className = 'curve-label';
+    lbl.style.left = (left - 2) + '%';
+    lbl.style.bottom = '-20px';
+    lbl.textContent = `${names[code]} ${item.value.toFixed(2)}`;
+    scene.appendChild(lbl);
+  });
+
+  // table
+  const krVal = global10.kr?.value;
+  tbody.innerHTML = order.map(code => {
+    const it = global10[code];
+    if (!it) return '';
+    const vsKR = (code === 'kr' || krVal == null)
+      ? '—'
+      : fmtSigned(it.value - krVal, 2);
+    const d30 = it.delta_30d != null ? fmtSigned(it.delta_30d, 2) : '—';
+    const isKR = code === 'kr';
+    return `
+      <tr${isKR ? ' class="highlight"' : ''}>
+        <td class="country${isKR ? ' accent' : ''}">${labels[code]}</td>
+        <td class="num${isKR ? ' accent' : ''}">${it.value.toFixed(2)}</td>
+        <td class="num">${d30}</td>
+        <td class="num">${vsKR}</td>
+      </tr>
+    `;
+  }).join('');
+}
+
+/* ─── Calendar ────────────────────────────────────────────────────────── */
+function renderCalendar(cal) {
+  const list = $('#cal-list');
+  if (!list || !cal?.events) return;
+  list.innerHTML = cal.events.map(ev => `
+    <div class="cal-item">
+      <div class="cal-date">${ev.date}</div>
+      <div class="cal-title">${ev.title}</div>
+      <div class="cal-cat">${ev.category}</div>
+    </div>
+  `).join('');
+}
+
+/* ─── Regime cards ────────────────────────────────────────────────────── */
+function renderRegime(ecos, fred, trade, combined) {
+  // Card 1: BOK rate cycle
+  if (ecos?.policy_rate) {
+    const pr = ecos.policy_rate;
+    const phase = pr.cycle_phase || 'HOLD';
+    const months = pr.cycle_months_in ?? 0;
+    const phaseKR = { EASING: '인하기', HIKING: '인상기', HOLD: '동결기', UNKNOWN: '미정' }[phase] || phase;
+    setText('rg1-phase', phaseKR);
+    setText('rg1-en', `${phase} · ${months}M IN`);
+    // Position on bar: HIKE(0%) HOLD(50%) CUT(100%)
+    const pos = phase === 'HIKING' ? 18 : phase === 'EASING' ? 82 : 50;
+    $$('[data-key="rg1-fill"]').forEach(el => { el.style.width = pos + '%'; });
+    $$('[data-key="rg1-marker"]').forEach(el => { el.style.left = pos + '%'; });
+    setHTML('rg1-detail', `현재 정책금리 <em>${pr.current.toFixed(2)}%</em>. 최근 방향성 변화로부터 ${months}개월 경과 — 통상 사이클 초반에는 시장이 <em>추가 방향성</em>을 가격에 반영하는 구간이다.`);
+  }
+  // Card 2: FX vol
+  if (ecos?.usdkrw?.vol_30d_pct != null) {
+    const vol = ecos.usdkrw.vol_30d_pct;
+    const cat = vol < 5 ? 'LOW-VOL' : vol < 8 ? 'NORMAL' : 'HIGH-VOL';
+    const catKR = vol < 5 ? '저변동' : vol < 8 ? '보통' : '고변동';
+    const pos = Math.max(5, Math.min(95, (vol / 12) * 100));
+    setText('rg2-phase', catKR);
+    setText('rg2-en', `${cat} · 30D σ=${vol.toFixed(1)}%`);
+    $$('[data-key="rg2-fill"]').forEach(el => { el.style.width = pos + '%'; });
+    $$('[data-key="rg2-marker"]').forEach(el => { el.style.left = pos + '%'; });
+  }
+  // Card 3: Foreign flow
+  if (trade?.foreign_net_buy_krx) {
+    const f = trade.foreign_net_buy_krx;
+    const dir = f.streak_direction || 'NEUTRAL';
+    const dirKR = dir === 'INFLOW' ? '순유입 전환' : dir === 'OUTFLOW' ? '순유출 전환' : '중립';
+    const pos = f.regime_position_pct ?? 50;
+    setText('rg3-phase', dirKR);
+    setText('rg3-en', `${dir} PIVOT · ${f.streak_days}D`);
+    $$('[data-key="rg3-fill"]').forEach(el => { el.style.width = pos + '%'; });
+    $$('[data-key="rg3-marker"]').forEach(el => { el.style.left = pos + '%'; });
+  }
+}
+
+/* ─── Main render ─────────────────────────────────────────────────────── */
+async function init() {
+  const [ecos, fred, trade, cal, brief, combined] = await Promise.all([
+    loadData('ecos'),
+    loadData('fred'),
+    loadData('trade'),
+    loadData('calendar'),
+    loadData('ai-brief'),
+    loadData('combined'),
+  ]);
+
+  // Header / freshness
+  if (combined?.updated_at) {
+    const ts = new Date(combined.updated_at);
+    const stamp = ts.toISOString().slice(0,10) + ' ' +
+                  ts.toISOString().slice(11,16) + ' UTC';
+    setText('data-stamp', stamp);
+  }
+  const allMock = [ecos, fred, brief].every(d => (d?.source || '').includes('MOCK'));
+  setText('data-mode', allMock ? 'LIVE · MOCK DATA' : 'LIVE · API DATA');
+  if (!allMock) setHTML('data-disclaimer', '데이터는 ECOS · FRED API · Claude API의 일일 갱신본이며, 모형 한계와 표본 오차는 동일하게 존재.');
+
+  // Hero KPIs
+  if (combined) {
+    const rd = combined.rate_diff;
+    const rdEl = $('[data-num="rate-diff"]');
+    if (rdEl && rd != null) countUp(rdEl, rd, 3, '', ' %p');
+    setText('rate-diff-unit', ' %p');
+    if (combined.rate_diff_delta_30d != null) {
+      setText('rate-diff-delta', `30D ${fmtSigned(combined.rate_diff_delta_30d, 3)} %p`);
+    }
+    setText('node-dr', `Δr · ${rd < 0 ? '−' : ''}${Math.abs(rd).toFixed(3)} %p`);
+  }
+  if (ecos?.usdkrw) {
+    const fx = ecos.usdkrw.current;
+    const fxEl = $('[data-num="usdkrw"]');
+    if (fxEl) countUp(fxEl, fx, 2);
+    const d30 = ecos.usdkrw.delta_30d;
+    const resid = combined?.residual;
+    let delta = `30D ${d30 != null ? fmtSigned(d30, 1) : '—'}`;
+    if (resid != null) delta += ` · 모형 잔차 ${fmtSigned(resid, 2)}`;
+    setText('usdkrw-delta', delta);
+    setText('node-fx', `USD/KRW · ${fmtNum(fx, 2)}`);
+  }
+  if (fred?.dxy) {
+    const v = fred.dxy.current;
+    const el = $('[data-num="dxy"]');
+    if (el) countUp(el, v, 2);
+    if (fred.dxy.delta_30d != null) {
+      setText('dxy-delta', `30D ${fmtSigned(fred.dxy.delta_30d, 2)}`);
+    }
+    setText('node-dxy', `DXY · ${v.toFixed(2)}`);
+  }
+  if (trade?.foreign_net_buy_krx) {
+    const f = trade.foreign_net_buy_krx;
+    const el = $('[data-num="flow"]');
+    if (el) {
+      const sign = f.current_eok >= 0 ? '+' : '−';
+      const start = performance.now();
+      const abs = Math.abs(f.current_eok);
+      el.classList.remove('loading');
+      function tick(now) {
+        const p = Math.min(1, (now - start) / 1200);
+        const v = abs * easeOutCubic(p);
+        el.innerHTML = sign + fmtNum(v, 0) + '<span class="kpi-unit">억원</span>';
+        if (p < 1) requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
+    }
+    setText('flow-delta', `${f.streak_days}D 연속 ${f.streak_direction}`);
+    setText('node-flow', `FOREIGN ${f.current_eok >= 0 ? '+' : '−'}${fmtNum(Math.abs(f.current_eok), 0)} 억`);
+  }
+
+  // Sparklines
+  if (ecos?.usdkrw?.history) {
+    renderSparkline($('[data-spark="usdkrw"]'), ecos.usdkrw.history.map(o => o.value));
+  }
+  if (fred?.dxy?.history) {
+    renderSparkline($('[data-spark="dxy"]'), fred.dxy.history.map(o => o.value));
+  }
+  if (trade?.foreign_net_buy_krx?.history) {
+    renderSparkline($('[data-spark="flow"]'), trade.foreign_net_buy_krx.history.map(o => o.value));
+  }
+  // Rate diff sparkline: pair last N policy rates with closest fed funds
+  if (ecos?.policy_rate?.history && fred?.fed_funds?.history) {
+    const krHist = ecos.policy_rate.history;
+    const usHist = fred.fed_funds.history;
+    const diffs = krHist.slice(-12).map(kr => {
+      const krD = new Date(kr.date);
+      const us = [...usHist].reverse().find(u => new Date(u.date) <= krD) || usHist[0];
+      return kr.value - us.value;
+    });
+    renderSparkline($('[data-spark="rate-diff"]'), diffs);
+  }
+
+  // Macro core
+  if (combined) {
+    setHTML('eqn-badge', `USD/KRW = ${combined.model.beta1.toFixed(2)} · Δr + ${combined.model.beta0.toFixed(2)}`);
+    setText('ols-n', `n=${combined.model.n_months}`);
+    setText('ols-window', combined.model.window);
+    setText('cr-dr', `${combined.rate_diff < 0 ? '−' : ''}${Math.abs(combined.rate_diff).toFixed(3)} %p`);
+    setText('cr-pred', combined.predicted_fx.toFixed(2));
+    setText('cr-actual', combined.usdkrw.toFixed(2));
+    setText('cr-resid', fmtSigned(combined.residual, 2));
+    const r2 = (combined.model.r_squared * 100).toFixed(0);
+    setHTML('cr-interp', `R² = ${combined.model.r_squared.toFixed(4)} — 금리차가 환율 변동의 약 <em>${r2}%</em>를 설명한다. 남은 ${100 - r2}%는 무역수지, 외국인 자금, 지정학 리스크, 정책 기대 같은 <strong>제3변수</strong>의 몫이다. ${combined.residual > 0 ? '현재 양(+) 잔차는 모형이 예측한 것보다 원화가 더 약하다는 의미' : '현재 음(−) 잔차는 모형이 예측한 것보다 원화가 더 강하다는 의미'} — <em>금리만으로 설명되지 않는 추가 압력</em>이 작동 중이다.`);
+    if (combined.scatter) renderIsoScatter(combined.scatter);
+  }
+  if (ecos?.usdkrw?.history) {
+    renderFXChart(ecos.usdkrw.history, combined?.predicted_fx);
+  }
+
+  // Regime
+  renderRegime(ecos, fred, trade, combined);
+
+  // Capital flows
+  if (fred?.global_10y) {
+    render10Y(fred.global_10y);
+    const kr = fred.global_10y.kr?.value;
+    const us = fred.global_10y.us?.value;
+    const jp = fred.global_10y.jp?.value;
+    if (kr != null && us != null) {
+      const sp = (us - kr).toFixed(2);
+      setHTML('cap-why', `장기 국채 수익률은 그 나라 자본의 <strong>균형 가격</strong>이다. 한미 스프레드가 <em>+${sp}%p</em> 벌어졌다는 것은, 같은 만기 채권을 미국에서 사면 한국보다 <em>연 ${sp}%p 더 받는다</em>는 의미. 이론적으로는 KRW에 자본 유출 압력으로 작용한다.`);
+    }
+    if (kr != null && jp != null) {
+      const sp = (kr - jp).toFixed(2);
+      setHTML('cap-carry', `JPY는 단기 정책금리뿐 아니라 장기 수익률도 한국보다 <em>${sp}%p 낮다</em> — <em>"엔 빌려 원으로 굴리는"</em> 캐리 매력은 여전히 살아있다. 반대로 KRW를 빌려 USD로 가는 캐리는 양의 압력을 받는 상태.`);
+    }
+  }
+
+  // AI brief
+  if (brief) {
+    setHTML('ai-text', brief.text);
+    if (brief.updated_at) {
+      const t = new Date(brief.updated_at);
+      setText('ai-stamp', t.toISOString().slice(0,10) + ' ' + t.toISOString().slice(11,16) + ' UTC');
+    }
+    if (brief.model) setText('ai-model', `MODEL: ${brief.model}`);
+  }
+
+  // Calendar
+  if (cal) renderCalendar(cal);
+}
+
+/* ─── DCA simulator ───────────────────────────────────────────────────── */
+const assets = {
+  kospi: { cagr: 0.0521 },
+  sp500: { cagr: 0.0942 },
+  ktb:   { cagr: 0.0312 },
+  mix6040: { cagr: 0.0445 },
+};
+const startProfiles = {
+  '2015': { mddMul: 1.0, ddMul: 1.0 },
+  '2008': { mddMul: 1.6, ddMul: 1.4 },
+  '2020': { mddMul: 0.7, ddMul: 0.6 },
+};
+function calcDCA() {
+  const amount = +$('#dca-amount').value || 0;
+  const years  = +$('#dca-years').value  || 0;
+  const asset  = $('#dca-asset').value;
+  const start  = $('#dca-start').value;
+  const a = assets[asset]; const p = startProfiles[start];
+  const months = years * 12;
+  const principal = amount * months;
+  const r = a.cagr / 12;
+  const fv = amount * ((Math.pow(1+r, months) - 1) / r);
+  const yieldAnnual = Math.pow(fv / principal, 1/years) - 1;
+  const drawdownMonths = Math.round(Math.min(months, 28 * p.ddMul));
+  const mdd = -0.243 * p.mddMul;
+  $('#dca-value').textContent = fmtKRW(fv);
+  $('#dca-principal').textContent = fmtKRW(principal);
+  $('#dca-yield').textContent = fmtPct(yieldAnnual);
+  $('#dca-drawdown').textContent = drawdownMonths + '개월';
+  $('#dca-mdd').textContent = (mdd*100).toFixed(1) + '%';
+}
+['dca-amount','dca-years','dca-asset','dca-start'].forEach(id => {
+  const el = $('#' + id);
+  if (!el) return;
+  el.addEventListener('input', calcDCA);
+  el.addEventListener('change', calcDCA);
+});
+calcDCA();
+
+/* ─── Scroll effects ──────────────────────────────────────────────────── */
+function startScrollEffects() {
+  // reveal on scroll
+  const io = new IntersectionObserver((entries) => {
+    for (const e of entries) {
+      if (e.isIntersecting) {
+        e.target.classList.add('in-view');
+        io.unobserve(e.target);
+      }
+    }
+  }, { threshold: 0.12, rootMargin: '0px 0px -80px 0px' });
+  $$('.reveal').forEach(el => io.observe(el));
+
+  // section active in rail
+  const rail = $('#rail');
+  const railLinks = $$('.rail a');
+  const sections = $$('section[id^="sec-"]');
+  const so = new IntersectionObserver((entries) => {
+    for (const e of entries) {
+      if (e.isIntersecting) {
+        const id = e.target.id;
+        railLinks.forEach(a =>
+          a.classList.toggle('active', a.getAttribute('href') === '#' + id)
+        );
+      }
+    }
+  }, { threshold: 0.4 });
+  sections.forEach(s => so.observe(s));
+
+  // show rail after scrolling past hero
+  const hero = $('.hero');
+  const heroObs = new IntersectionObserver(([e]) => {
+    if (!e.isIntersecting) rail?.classList.add('shown');
+    else rail?.classList.remove('shown');
+  }, { threshold: 0.2 });
+  if (hero) heroObs.observe(hero);
+
+  // scroll progress
+  const prog = $('#scroll-progress');
+  let raf = 0;
+  window.addEventListener('scroll', () => {
+    if (raf) return;
+    raf = requestAnimationFrame(() => {
+      const h = document.documentElement;
+      const max = h.scrollHeight - h.clientHeight;
+      const p = max > 0 ? (h.scrollTop / max) * 100 : 0;
+      if (prog) prog.style.width = p + '%';
+      raf = 0;
+    });
+  }, { passive: true });
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  init().catch(e => console.error('KMM init:', e));
+  startScrollEffects();
+});
+</script>
+
+</body>
+</html>
